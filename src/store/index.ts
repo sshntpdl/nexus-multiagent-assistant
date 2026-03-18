@@ -1,175 +1,113 @@
-// src/store/index.ts
+"use client";
 import { create } from "zustand";
 import { v4 as uuidv4 } from "uuid";
-import type {
-  ChatMessage,
-  AgentStep,
-  ApprovalRequest,
-  Conversation,
-  AgentType,
-} from "@/types";
-import { generateSessionId } from "@/lib/utils";
+import type { ChatMessage, AgentStep, ApprovalRequest, Conversation, AgentType } from "@/types";
+
+function genSessionId() {
+  return `session_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+}
 
 interface AppState {
-  // ── Conversations ──────────────────────────────────────────────────────────
   conversations: Conversation[];
   activeConversationId: string | null;
   messages: ChatMessage[];
-
-  // ── Session ────────────────────────────────────────────────────────────────
   sessionId: string;
-
-  // ── Agent Execution ────────────────────────────────────────────────────────
   isProcessing: boolean;
   currentAgent: AgentType | null;
   agentSteps: AgentStep[];
   streamingText: string;
-
-  // ── Approval ───────────────────────────────────────────────────────────────
   pendingApproval: ApprovalRequest | null;
-
-  // ── UI State ───────────────────────────────────────────────────────────────
+  // Stores the full approval context so it can be sent back to the server on resume
+  pendingApprovalContext: ApprovalRequest | null;
   sidebarOpen: boolean;
   agentPanelOpen: boolean;
+  searchQuery: string;
 
-  // ── Actions ────────────────────────────────────────────────────────────────
-  addMessage: (message: Omit<ChatMessage, "id" | "timestamp">) => ChatMessage;
-  updateMessage: (id: string, updates: Partial<ChatMessage>) => void;
-  addAgentStep: (step: AgentStep) => void;
+  addMessage: (m: Omit<ChatMessage, "id" | "timestamp">) => ChatMessage;
+  updateMessage: (id: string, u: Partial<ChatMessage>) => void;
+  addAgentStep: (s: AgentStep) => void;
   clearAgentSteps: () => void;
-  setCurrentAgent: (agent: AgentType | null) => void;
-  setProcessing: (isProcessing: boolean) => void;
-  setPendingApproval: (approval: ApprovalRequest | null) => void;
-  setStreamingText: (text: string) => void;
-  appendStreamingText: (delta: string) => void;
-  setSidebarOpen: (open: boolean) => void;
-  setAgentPanelOpen: (open: boolean) => void;
+  setCurrentAgent: (a: AgentType | null) => void;
+  setProcessing: (v: boolean) => void;
+  setPendingApproval: (a: ApprovalRequest | null) => void;
+  setStreamingText: (t: string) => void;
+  appendStreamingText: (d: string) => void;
+  setSidebarOpen: (v: boolean) => void;
+  setAgentPanelOpen: (v: boolean) => void;
+  setSearchQuery: (q: string) => void;
   startNewConversation: () => string;
   setActiveConversation: (id: string) => void;
-  addConversation: (conversation: Conversation) => void;
-  updateConversation: (id: string, updates: Partial<Conversation>) => void;
-  resetSession: () => void;
+  addConversation: (c: Conversation) => void;
+  updateConversation: (id: string, u: Partial<Conversation>) => void;
+  filteredConversations: () => Conversation[];
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
-  // ── Initial State ──────────────────────────────────────────────────────────
   conversations: [],
   activeConversationId: null,
   messages: [],
-  sessionId: generateSessionId(),
+  sessionId: genSessionId(),
   isProcessing: false,
   currentAgent: null,
   agentSteps: [],
   streamingText: "",
   pendingApproval: null,
+  pendingApprovalContext: null,
   sidebarOpen: true,
   agentPanelOpen: true,
+  searchQuery: "",
 
-  // ── Message Actions ────────────────────────────────────────────────────────
-  addMessage: (message) => {
-    const newMessage: ChatMessage = {
-      id: uuidv4(),
-      timestamp: Date.now(),
-      ...message,
-    };
-    set((state) => ({ messages: [...state.messages, newMessage] }));
-    return newMessage;
+  addMessage: (m) => {
+    const msg: ChatMessage = { id: uuidv4(), timestamp: Date.now(), ...m };
+    set((s) => ({ messages: [...s.messages, msg] }));
+    return msg;
   },
+  updateMessage: (id, u) =>
+    set((s) => ({ messages: s.messages.map((m) => (m.id === id ? { ...m, ...u } : m)) })),
+  addAgentStep: (step) => set((s) => ({ agentSteps: [...s.agentSteps, step] })),
+  clearAgentSteps: () => set({ agentSteps: [] }),
+  setCurrentAgent: (a) => set({ currentAgent: a }),
+  setProcessing: (v) => set((s) => ({
+    isProcessing: v,
+    ...(!v ? { currentAgent: null, streamingText: "" } : {}),
+  })),
+  // Store both the display approval and the full context (with _resumeContext)
+  setPendingApproval: (a) => set({
+    pendingApproval: a,
+    pendingApprovalContext: a, // keep full object including _resumeContext
+  }),
+  setStreamingText: (t) => set({ streamingText: t }),
+  appendStreamingText: (d) => set((s) => ({ streamingText: s.streamingText + d })),
+  setSidebarOpen: (v) => set({ sidebarOpen: v }),
+  setAgentPanelOpen: (v) => set({ agentPanelOpen: v }),
+  setSearchQuery: (q) => set({ searchQuery: q }),
 
-  updateMessage: (id, updates) => {
-    set((state) => ({
-      messages: state.messages.map((m) => (m.id === id ? { ...m, ...updates } : m)),
-    }));
-  },
-
-  // ── Agent Step Actions ─────────────────────────────────────────────────────
-  addAgentStep: (step) => {
-    set((state) => ({ agentSteps: [...state.agentSteps, step] }));
-  },
-
-  clearAgentSteps: () => {
-    set({ agentSteps: [] });
-  },
-
-  setCurrentAgent: (agent) => {
-    set({ currentAgent: agent });
-  },
-
-  // ── Processing Actions ─────────────────────────────────────────────────────
-  setProcessing: (isProcessing) => {
-    set({ isProcessing });
-    if (!isProcessing) {
-      set({ currentAgent: null, streamingText: "" });
-    }
-  },
-
-  setPendingApproval: (approval) => {
-    set({ pendingApproval: approval, isProcessing: approval !== null ? true : false });
-  },
-
-  // ── Streaming Actions ──────────────────────────────────────────────────────
-  setStreamingText: (text) => {
-    set({ streamingText: text });
-  },
-
-  appendStreamingText: (delta) => {
-    set((state) => ({ streamingText: state.streamingText + delta }));
-  },
-
-  // ── UI Actions ─────────────────────────────────────────────────────────────
-  setSidebarOpen: (open) => set({ sidebarOpen: open }),
-  setAgentPanelOpen: (open) => set({ agentPanelOpen: open }),
-
-  // ── Conversation Actions ───────────────────────────────────────────────────
   startNewConversation: () => {
     const id = uuidv4();
-    const newConversation: Conversation = {
-      id,
-      title: "New conversation",
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      messageCount: 0,
-    };
-    set((state) => ({
-      conversations: [newConversation, ...state.conversations],
+    const conv: Conversation = { id, title: "New conversation", createdAt: Date.now(), updatedAt: Date.now(), messageCount: 0 };
+    set((s) => ({
+      conversations: [conv, ...s.conversations],
       activeConversationId: id,
       messages: [],
       agentSteps: [],
       pendingApproval: null,
-      sessionId: generateSessionId(),
+      pendingApprovalContext: null,
+      sessionId: genSessionId(),
     }));
     return id;
   },
+  setActiveConversation: (id) => set({ activeConversationId: id }),
+  addConversation: (c) =>
+    set((s) => ({ conversations: [c, ...s.conversations.filter((x) => x.id !== c.id)] })),
+  updateConversation: (id, u) =>
+    set((s) => ({ conversations: s.conversations.map((c) => (c.id === id ? { ...c, ...u } : c)) })),
 
-  setActiveConversation: (id) => {
-    set({ activeConversationId: id });
-  },
-
-  addConversation: (conversation) => {
-    set((state) => ({
-      conversations: [
-        conversation,
-        ...state.conversations.filter((c) => c.id !== conversation.id),
-      ],
-    }));
-  },
-
-  updateConversation: (id, updates) => {
-    set((state) => ({
-      conversations: state.conversations.map((c) =>
-        c.id === id ? { ...c, ...updates } : c
-      ),
-    }));
-  },
-
-  resetSession: () => {
-    set({
-      isProcessing: false,
-      currentAgent: null,
-      agentSteps: [],
-      streamingText: "",
-      pendingApproval: null,
-      sessionId: generateSessionId(),
-    });
+  filteredConversations: () => {
+    const { conversations, searchQuery } = get();
+    if (!searchQuery.trim()) return conversations;
+    const q = searchQuery.toLowerCase();
+    return conversations.filter(
+      (c) => c.title.toLowerCase().includes(q) || (c.lastMessage ?? "").toLowerCase().includes(q)
+    );
   },
 }));

@@ -1,27 +1,20 @@
-// src/app/layout.tsx
 import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "NEXUS — Multi-Agent Assistant",
-  description: "AI-powered personal assistant with specialized agents for research, writing, calculations, and scheduling",
-  keywords: ["AI", "LangGraph", "Multi-agent", "Assistant", "Groq"],
+  title: { default: "NEXUS – Multi-Agent AI Assistant", template: "%s | NEXUS" },
+  description: "Production-grade multi-agent AI assistant powered by LangGraph, Groq, and Next.js 15.",
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en" suppressHydrationWarning>
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <script dangerouslySetInnerHTML={{
+          __html: `(function(){var t=localStorage.getItem('theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark')}})()`,
+        }} />
       </head>
-      <body className="min-h-screen gradient-mesh antialiased">
-        {children}
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

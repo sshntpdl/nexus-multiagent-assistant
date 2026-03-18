@@ -118,6 +118,7 @@ export type StreamEventType =
   | "text_delta"
   | "final_answer"
   | "error"
+  | "paused"
   | "done";
 
 export interface StreamEvent {

@@ -1,80 +1,106 @@
-// src/components/agents/AgentPanel.tsx
 "use client";
-
 import React, { useRef, useEffect } from "react";
-import { Activity, ChevronRight, Cpu, X } from "lucide-react";
-import { cn, AGENT_COLORS, AGENT_ICONS } from "@/lib/utils";
-import { AgentStepCard } from "./AgentStepCard";
-import { AgentStatusBadge } from "./AgentStatusBadge";
+import { AGENTS, formatDuration } from "@/lib/utils";
 import type { AgentStep, AgentType } from "@/types";
 import { useAppStore } from "@/store";
 
-interface AgentPanelProps {
-  steps: AgentStep[];
-  currentAgent: AgentType | null;
-  isProcessing: boolean;
-}
+interface Props { steps: AgentStep[]; currentAgent: AgentType | null; isProcessing: boolean; }
 
-const AGENT_ORDER: AgentType[] = ["supervisor", "researcher", "writer", "calculator", "scheduler"];
+export function AgentPanel({ steps, currentAgent, isProcessing }: Props) {
+  const { agentPanelOpen } = useAppStore();
+  const bottomRef = useRef<HTMLDivElement>(null);
 
-function AgentOrb({ type, isActive }: { type: AgentType; isActive: boolean }) {
-  const colors = AGENT_COLORS[type];
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [steps.length]);
+
+  if (!agentPanelOpen) return null;
 
   return (
-    <div className={cn(
-      "relative flex flex-col items-center gap-1.5 p-2 rounded-xl transition-all duration-300",
-      isActive ? `${colors.bg} ${colors.border} border` : "opacity-40"
-    )}>
-      {isActive && (
-        <div className={cn(
-          "absolute inset-0 rounded-xl",
-          `${colors.border} border animate-pulse`
-        )} />
-      )}
-      <span className="text-xl leading-none relative z-10">
-        {AGENT_ICONS[type]}
-      </span>
-      <span className={cn(
-        "text-[9px] font-mono uppercase tracking-widest relative z-10",
-        isActive ? colors.text : "text-slate-600"
-      )}>
-        {type.slice(0, 4)}
-      </span>
-    </div>
+    <aside className="animate-slide-right flex flex-col border-l" style={{
+      width: 320, flexShrink: 0, background: "var(--bg-surface)",
+      borderColor: "var(--border)", height: "100%",
+    }}>
+      {/* Header */}
+      <div style={{ padding: "14px 16px 12px", borderBottom: "1px solid var(--border)", flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{
+            width: 8, height: 8, borderRadius: "50%",
+            background: isProcessing ? "var(--accent)" : "var(--border-strong)",
+            transition: "background 0.3s",
+            boxShadow: isProcessing ? "0 0 0 3px rgba(37,99,235,0.2)" : "none",
+          }} />
+          <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-primary)", fontFamily: "var(--font-display)" }}>
+            Agent Trace
+          </span>
+          {steps.length > 0 && (
+            <span style={{ fontSize: 10, fontFamily: "var(--font-mono)", padding: "1px 6px", borderRadius: 99, background: "var(--bg-muted)", color: "var(--text-tertiary)" }}>
+              {steps.length}
+            </span>
+          )}
+        </div>
+
+        {/* Agent network dots */}
+        {(isProcessing || steps.length > 0) && (
+          <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
+            {(["supervisor","researcher","writer","calculator","scheduler"] as AgentType[]).map((t) => {
+              const m = AGENTS[t]; const isActive = currentAgent === t;
+              return (
+                <div key={t} title={m.label} style={{
+                  width: 28, height: 28, borderRadius: 8, border: `1.5px solid`,
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  fontSize: 11, cursor: "default", transition: "all 0.2s",
+                  background: isActive ? m.bg : "transparent",
+                  borderColor: isActive ? m.color : "var(--border)",
+                  boxShadow: isActive ? `0 0 0 3px ${m.bg}` : "none",
+                  color: isActive ? m.color : "var(--text-tertiary)",
+                }}>
+                  {m.icon}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Steps */}
+      <div style={{ flex: 1, overflowY: "auto", padding: "10px 10px 0" }}>
+        {steps.length === 0 ? (
+          <EmptyTrace />
+        ) : (
+          <>
+            {steps.map((s, i) => <StepCard key={s.id} step={s} index={i} isLast={i === steps.length - 1} />)}
+            <div ref={bottomRef} style={{ height: 16 }} />
+          </>
+        )}
+      </div>
+    </aside>
   );
 }
 
-function EmptyState() {
+function EmptyTrace() {
   return (
-    <div className="flex flex-col items-center justify-center h-full px-6 py-12 text-center">
-      <div className="w-12 h-12 rounded-2xl bg-slate-800/60 flex items-center justify-center mb-4">
-        <Activity className="w-6 h-6 text-slate-600" />
+    <div style={{ padding: "40px 16px", textAlign: "center" }}>
+      <div style={{ width: 40, height: 40, borderRadius: 12, background: "var(--bg-subtle)", border: "1px solid var(--border)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 12px", fontSize: 18, color: "var(--text-tertiary)" }}>◎</div>
+      <div style={{ fontSize: 13, fontWeight: 500, color: "var(--text-secondary)", marginBottom: 6 }}>No executions yet</div>
+      <div style={{ fontSize: 12, color: "var(--text-tertiary)", lineHeight: 1.6 }}>
+        Send a message to see live agent steps, tool calls, and decisions appear here.
       </div>
-      <p className="text-sm font-display text-slate-500 mb-1">Agent Execution Trace</p>
-      <p className="text-xs text-slate-600 leading-relaxed">
-        Send a message to see how agents collaborate to answer your request in real-time.
-      </p>
-
-      <div className="mt-8 w-full space-y-2">
-        {AGENT_ORDER.map((type) => {
-          const colors = AGENT_COLORS[type];
+      <div style={{ marginTop: 20, display: "grid", gap: 6 }}>
+        {(["supervisor","researcher","writer","calculator","scheduler"] as AgentType[]).map((t) => {
+          const m = AGENTS[t];
           return (
-            <div key={type} className={cn(
-              "flex items-center gap-3 p-2.5 rounded-lg border",
-              colors.bg, colors.border
-            )}>
-              <span className="text-base">{AGENT_ICONS[type]}</span>
-              <div className="flex-1 min-w-0">
-                <p className={cn("text-xs font-medium capitalize", colors.text)}>
-                  {type}
-                </p>
-                <p className="text-[10px] text-slate-600 truncate">
-                  {type === "supervisor" && "Routes & coordinates"}
-                  {type === "researcher" && "Web search & facts"}
-                  {type === "writer" && "Drafts & documents"}
-                  {type === "calculator" && "Math & analysis"}
-                  {type === "scheduler" && "Calendar & events"}
-                </p>
+            <div key={t} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", borderRadius: 8, background: m.bg, border: `1px solid ${m.border}` }}>
+              <span style={{ fontSize: 12, color: m.color }}>{m.icon}</span>
+              <div style={{ textAlign: "left" }}>
+                <div style={{ fontSize: 11, fontWeight: 600, color: m.color }}>{m.label}</div>
+                <div style={{ fontSize: 10, color: "var(--text-tertiary)" }}>
+                  {t === "supervisor" && "Routes & coordinates"}
+                  {t === "researcher" && "Search & fact-finding"}
+                  {t === "writer" && "Drafting & formatting"}
+                  {t === "calculator" && "Math & conversions"}
+                  {t === "scheduler" && "Calendar & events"}
+                </div>
               </div>
             </div>
           );
@@ -84,124 +110,81 @@ function EmptyState() {
   );
 }
 
-export function AgentPanel({ steps, currentAgent, isProcessing }: AgentPanelProps) {
-  const { agentPanelOpen, setAgentPanelOpen } = useAppStore();
-  const bottomRef = useRef<HTMLDivElement>(null);
+function StepCard({ step, index, isLast }: { step: AgentStep; index: number; isLast: boolean }) {
+  const [open, setOpen] = React.useState(step.stepType === "tool_result" || step.stepType === "approval_request");
+  const m = AGENTS[step.agentType];
+  const hasDetails = !!(step.toolInput || step.toolOutput || step.metadata);
 
-  // Auto-scroll to latest step
-  useEffect(() => {
-    if (steps.length > 0) {
-      bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
-  }, [steps.length]);
-
-  const stepsByAgent = steps.reduce<Partial<Record<AgentType, AgentStep[]>>>((acc, step) => {
-    if (!acc[step.agentType]) acc[step.agentType] = [];
-    acc[step.agentType]!.push(step);
-    return acc;
-  }, {});
+  const stepColors: Record<string, string> = {
+    routing: "var(--accent)", thinking: "var(--text-tertiary)",
+    tool_call: m.color, tool_result: "var(--success)",
+    approval_request: "var(--warning)", approval_response: "var(--success)",
+    response: "var(--text-primary)", complete: "var(--success)", error: "var(--danger)",
+  };
+  const dotColor = stepColors[step.stepType] ?? "var(--text-tertiary)";
 
   return (
-    <aside className={cn(
-      "flex flex-col h-full border-l border-white/5 transition-all duration-300",
-      agentPanelOpen ? "w-80 xl:w-96" : "w-0 overflow-hidden"
-    )}>
-      <div className="flex flex-col h-full min-w-[320px]">
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-white/5 flex-shrink-0">
-          <div className="flex items-center gap-2">
-            <div className={cn(
-              "w-6 h-6 rounded-lg flex items-center justify-center",
-              isProcessing ? "bg-indigo-500/20" : "bg-slate-800"
-            )}>
-              <Cpu className={cn("w-3.5 h-3.5", isProcessing ? "text-indigo-400 animate-pulse" : "text-slate-500")} />
-            </div>
-            <span className="text-sm font-display font-semibold text-slate-300">
-              Agent Trace
+    <div className="animate-fade-up" style={{ animationDelay: `${index * 20}ms`, marginBottom: 6 }}>
+      <div style={{
+        borderRadius: 10, border: "1px solid",
+        background: step.status === "failed" ? "rgba(239,68,68,0.04)"
+          : step.stepType === "approval_request" ? "rgba(245,158,11,0.04)"
+          : step.stepType === "complete" ? "rgba(16,185,129,0.04)"
+          : "var(--bg-surface)",
+        borderColor: step.status === "failed" ? "rgba(239,68,68,0.2)"
+          : step.stepType === "approval_request" ? "rgba(245,158,11,0.2)"
+          : step.stepType === "complete" ? "rgba(16,185,129,0.2)"
+          : "var(--border)",
+        overflow: "hidden",
+      }}>
+        {/* Row */}
+        <div onClick={() => hasDetails && setOpen(!open)}
+          style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px", cursor: hasDetails ? "pointer" : "default" }}>
+          <span style={{ width: 6, height: 6, borderRadius: "50%", background: dotColor, flexShrink: 0,
+            ...(step.status === "running" ? { animation: "pulse-dot 1.2s ease-in-out infinite" } : {}) }} />
+          <span style={{ fontSize: 10, fontFamily: "var(--font-mono)", padding: "1px 5px", borderRadius: 4,
+            background: m.bg, color: m.color, fontWeight: 500, flexShrink: 0 }}>
+            {m.icon} {step.agentType.slice(0, 4)}
+          </span>
+          <span style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: "var(--text-tertiary)", flexShrink: 0,
+            padding: "1px 5px", borderRadius: 4, background: "var(--bg-subtle)" }}>
+            {step.stepType.replace("_", " ")}
+          </span>
+          <span style={{ fontSize: 12, color: "var(--text-secondary)", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {step.toolName || step.content.slice(0, 50)}
+          </span>
+          {step.durationMs !== undefined && (
+            <span style={{ fontSize: 10, color: "var(--text-tertiary)", fontFamily: "var(--font-mono)", flexShrink: 0 }}>
+              {formatDuration(step.durationMs)}
             </span>
-            {steps.length > 0 && (
-              <span className="text-[10px] font-mono text-slate-600 bg-slate-800 px-1.5 py-0.5 rounded-full">
-                {steps.length}
-              </span>
-            )}
-          </div>
-          <button
-            onClick={() => setAgentPanelOpen(false)}
-            className="p-1 rounded hover:bg-slate-800 text-slate-600 hover:text-slate-400 transition-colors"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {/* Agent orbs - active state visualization */}
-        {(isProcessing || steps.length > 0) && (
-          <div className="px-4 py-3 border-b border-white/5 flex-shrink-0">
-            <p className="text-[10px] font-mono text-slate-600 uppercase tracking-wider mb-2">
-              Agent Network
-            </p>
-            <div className="flex gap-1.5">
-              {AGENT_ORDER.map((type) => (
-                <AgentOrb key={type} type={type} isActive={currentAgent === type} />
-              ))}
-            </div>
-
-            {/* Flow indicator */}
-            {currentAgent && (
-              <div className="mt-2 flex items-center gap-1.5">
-                <div className={cn("w-2 h-2 rounded-full animate-pulse", AGENT_COLORS["supervisor"].text.replace("text-", "bg-"))} />
-                <ChevronRight className="w-3 h-3 text-slate-600" />
-                <div className={cn(
-                  "flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono",
-                  AGENT_COLORS[currentAgent].badge
-                )}>
-                  <span>{AGENT_ICONS[currentAgent]}</span>
-                  <span className="capitalize">{currentAgent}</span>
-                  <span className="text-[8px]">running...</span>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Steps list */}
-        <div className="flex-1 overflow-y-auto">
-          {steps.length === 0 ? (
-            <EmptyState />
-          ) : (
-            <div className="p-3 space-y-1.5">
-              {steps.map((step, index) => (
-                <AgentStepCard
-                  key={step.id}
-                  step={step}
-                  index={index}
-                  isLatest={index === steps.length - 1}
-                />
-              ))}
-              <div ref={bottomRef} />
-            </div>
+          )}
+          {hasDetails && (
+            <span style={{ color: "var(--text-tertiary)", fontSize: 10, flexShrink: 0 }}>{open ? "▾" : "▸"}</span>
           )}
         </div>
 
-        {/* Footer stats */}
-        {steps.length > 0 && (
-          <div className="px-4 py-3 border-t border-white/5 flex-shrink-0">
-            <div className="grid grid-cols-3 gap-2">
-              {(Object.entries(stepsByAgent) as [AgentType, AgentStep[]][]).slice(0, 3).map(([type, agentSteps]) => {
-                const colors = AGENT_COLORS[type];
-                return (
-                  <div key={type} className={cn("p-2 rounded-lg", colors.bg)}>
-                    <p className="text-[9px] font-mono text-slate-600 uppercase mb-0.5">{type.slice(0, 5)}</p>
-                    <p className={cn("text-sm font-display font-bold", colors.text)}>
-                      {agentSteps.length}
-                    </p>
-                    <p className="text-[9px] text-slate-600">steps</p>
-                  </div>
-                );
-              })}
-            </div>
+        {/* Expanded */}
+        {open && (
+          <div style={{ padding: "0 10px 10px", borderTop: "1px solid var(--border)" }}>
+            <p style={{ fontSize: 12, color: "var(--text-secondary)", margin: "8px 0 6px", lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
+              {step.content}
+            </p>
+            {step.toolInput && <JsonBlock label="Input" data={step.toolInput} />}
+            {step.toolOutput && <JsonBlock label="Output" data={step.toolOutput} />}
           </div>
         )}
       </div>
-    </aside>
+    </div>
+  );
+}
+
+function JsonBlock({ label, data }: { label: string; data: unknown }) {
+  return (
+    <div style={{ marginTop: 6 }}>
+      <div style={{ fontSize: 10, fontFamily: "var(--font-mono)", color: "var(--text-tertiary)", marginBottom: 3, textTransform: "uppercase", letterSpacing: "0.08em" }}>{label}</div>
+      <pre style={{ fontSize: 10, fontFamily: "var(--font-mono)", color: "var(--text-secondary)", background: "var(--bg-subtle)", border: "1px solid var(--border)", borderRadius: 6, padding: "8px", overflow: "auto", maxHeight: 160, margin: 0 }}>
+        {typeof data === "string" ? data : JSON.stringify(data, null, 2)}
+      </pre>
+    </div>
   );
 }

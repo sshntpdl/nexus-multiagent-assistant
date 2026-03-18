@@ -1,121 +1,54 @@
-// src/components/agents/ApprovalDialog.tsx
 "use client";
-
 import React from "react";
-import { AlertTriangle, Check, X, Calendar, Mail } from "lucide-react";
-import { cn, AGENT_COLORS, AGENT_ICONS } from "@/lib/utils";
 import type { ApprovalRequest, ApprovalResponse } from "@/types";
+import { AGENTS } from "@/lib/utils";
 
-interface ApprovalDialogProps {
-  request: ApprovalRequest;
-  onDecision: (requestId: string, decision: ApprovalResponse) => void;
-}
+interface Props { request: ApprovalRequest; onDecision: (id: string, d: ApprovalResponse) => void; }
 
-function getActionIcon(action: string) {
-  if (action.includes("email")) return <Mail className="w-4 h-4" />;
-  if (action.includes("event") || action.includes("calendar")) return <Calendar className="w-4 h-4" />;
-  return <AlertTriangle className="w-4 h-4" />;
-}
-
-function formatPayload(payload: Record<string, unknown>): React.ReactNode {
+export function ApprovalDialog({ request, onDecision }: Props) {
+  const meta = AGENTS[request.agentType];
   return (
-    <div className="space-y-1.5">
-      {Object.entries(payload).map(([key, value]) => (
-        <div key={key} className="flex gap-2 text-xs">
-          <span className="text-slate-500 font-mono min-w-[80px] flex-shrink-0 capitalize">
-            {key.replace(/_/g, " ")}:
-          </span>
-          <span className="text-slate-300 break-words">
-            {Array.isArray(value)
-              ? value.join(", ")
-              : typeof value === "object"
-              ? JSON.stringify(value)
-              : String(value)}
-          </span>
+    <div className="animate-fade-up" style={{
+      borderRadius: 14, border: "1.5px solid rgba(245,158,11,0.3)",
+      background: "rgba(245,158,11,0.04)", overflow: "hidden",
+    }}>
+      <div style={{ padding: "12px 14px", background: "rgba(245,158,11,0.08)", borderBottom: "1px solid rgba(245,158,11,0.15)", display: "flex", alignItems: "center", gap: 8 }}>
+        <span style={{ fontSize: 14 }}>⚠</span>
+        <div>
+          <div style={{ fontSize: 13, fontWeight: 600, color: "#92400E" }}>Approval Required</div>
+          <div style={{ fontSize: 11, color: "#B45309" }}>{request.description}</div>
         </div>
-      ))}
-    </div>
-  );
-}
-
-export function ApprovalDialog({ request, onDecision }: ApprovalDialogProps) {
-  const colors = AGENT_COLORS[request.agentType];
-
-  return (
-    <div className="animate-slide-up">
-      <div className={cn(
-        "rounded-xl border-2 overflow-hidden",
-        "border-amber-500/40 bg-amber-500/5"
-      )}>
-        {/* Header */}
-        <div className="flex items-center gap-3 px-4 py-3 bg-amber-500/10 border-b border-amber-500/20">
-          <div className="w-8 h-8 rounded-lg bg-amber-500/20 flex items-center justify-center text-amber-400">
-            {getActionIcon(request.action)}
-          </div>
-          <div>
-            <p className="text-sm font-display font-semibold text-amber-300">
-              Human Approval Required
-            </p>
-            <p className="text-xs text-amber-500/80">
-              {request.description}
-            </p>
-          </div>
+      </div>
+      <div style={{ padding: "10px 14px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8, fontSize: 12 }}>
+          <span style={{ color: meta.color, fontWeight: 600 }}>{meta.icon} {meta.label}</span>
+          <span style={{ color: "var(--text-tertiary)" }}>wants to call</span>
+          <code style={{ fontFamily: "var(--font-mono)", fontSize: 11, padding: "1px 6px", borderRadius: 4, background: "var(--bg-subtle)", border: "1px solid var(--border)", color: "var(--text-primary)" }}>
+            {request.action}
+          </code>
         </div>
-
-        {/* Agent info */}
-        <div className="px-4 py-3 border-b border-amber-500/10">
-          <div className="flex items-center gap-2 mb-2">
-            <span className="text-base">{AGENT_ICONS[request.agentType]}</span>
-            <span className={cn("text-xs font-mono font-medium capitalize", colors.text)}>
-              {request.agentType} Agent
-            </span>
-            <span className="text-xs text-slate-500">wants to execute:</span>
-            <code className="text-xs font-mono bg-slate-800 text-slate-300 px-1.5 py-0.5 rounded">
-              {request.action}
-            </code>
-          </div>
-        </div>
-
-        {/* Payload details */}
-        {request.payload && Object.keys(request.payload).length > 0 && (
-          <div className="px-4 py-3 border-b border-amber-500/10">
-            <p className="text-[10px] font-mono text-slate-500 uppercase tracking-wider mb-2">
-              Action Details
-            </p>
-            <div className="bg-black/20 rounded-lg p-3">
-              {formatPayload(request.payload)}
-            </div>
-          </div>
+        {request.payload && (
+          <pre style={{ fontSize: 11, fontFamily: "var(--font-mono)", background: "var(--bg-subtle)", border: "1px solid var(--border)", borderRadius: 8, padding: "10px", overflow: "auto", maxHeight: 120, margin: "0 0 12px", color: "var(--text-secondary)" }}>
+            {JSON.stringify(request.payload, null, 2)}
+          </pre>
         )}
-
-        {/* Actions */}
-        <div className="flex gap-2 px-4 py-3">
-          <button
-            onClick={() => onDecision(request.id, "rejected")}
-            className={cn(
-              "flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg",
-              "text-sm font-medium font-display",
-              "bg-red-500/10 border border-red-500/20 text-red-400",
-              "hover:bg-red-500/20 transition-all duration-150",
-              "active:scale-[0.98]"
-            )}
-          >
-            <X className="w-4 h-4" />
-            Reject
-          </button>
-          <button
-            onClick={() => onDecision(request.id, "approved")}
-            className={cn(
-              "flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg",
-              "text-sm font-medium font-display",
-              "bg-emerald-500/20 border border-emerald-500/30 text-emerald-400",
-              "hover:bg-emerald-500/30 transition-all duration-150",
-              "active:scale-[0.98]"
-            )}
-          >
-            <Check className="w-4 h-4" />
-            Approve
-          </button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button onClick={() => onDecision(request.id, "rejected")} style={{
+            flex: 1, padding: "8px", borderRadius: 8, border: "1px solid rgba(239,68,68,0.3)",
+            background: "rgba(239,68,68,0.06)", color: "#DC2626", fontWeight: 600,
+            cursor: "pointer", fontSize: 13, fontFamily: "var(--font-body)", transition: "all 0.12s",
+          }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(239,68,68,0.12)")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(239,68,68,0.06)")}
+          >✕ Reject</button>
+          <button onClick={() => onDecision(request.id, "approved")} style={{
+            flex: 1, padding: "8px", borderRadius: 8, border: "1px solid rgba(16,185,129,0.3)",
+            background: "rgba(16,185,129,0.08)", color: "#059669", fontWeight: 600,
+            cursor: "pointer", fontSize: 13, fontFamily: "var(--font-body)", transition: "all 0.12s",
+          }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(16,185,129,0.15)")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(16,185,129,0.08)")}
+          >✓ Approve</button>
         </div>
       </div>
     </div>

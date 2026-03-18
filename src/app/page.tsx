@@ -1,8 +1,5 @@
-// src/app/page.tsx
 "use client";
-
 import React, { useEffect } from "react";
-import { cn } from "@/lib/utils";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
 import { ChatWindow } from "@/components/chat/ChatWindow";
@@ -12,82 +9,67 @@ import { useAppStore } from "@/store";
 
 export default function Home() {
   const {
-    messages,
-    agentSteps,
-    isProcessing,
-    currentAgent,
-    pendingApproval,
-    sendMessage,
-    handleApproval,
-    stopGeneration,
+    messages, agentSteps, isProcessing, currentAgent,
+    pendingApproval, sendMessage, handleApproval, stopGeneration,
   } = useChat();
+  const { activeConversationId, startNewConversation } = useAppStore();
 
-  const {
-    conversations,
-    activeConversationId,
-    sidebarOpen,
-    agentPanelOpen,
-    startNewConversation,
-    setActiveConversation,
-  } = useAppStore();
-
-  // Initialize with a default conversation
   useEffect(() => {
-    if (!activeConversationId && conversations.length === 0) {
-      startNewConversation();
-    }
+    if (!activeConversationId) startNewConversation();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleNewConversation = () => {
-    startNewConversation();
-  };
-
-  const handleSelectConversation = (id: string) => {
-    setActiveConversation(id);
-  };
-
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      {/* Left Sidebar: Conversation History */}
-      <Sidebar
-        conversations={conversations}
-        activeConversationId={activeConversationId}
-        onNewConversation={handleNewConversation}
-        onSelectConversation={handleSelectConversation}
-      />
+    /* Root: full viewport, no overflow — everything must fit inside */
+    <div style={{
+      display: "flex",
+      height: "100dvh",
+      overflow: "hidden",
+      background: "var(--bg-base)",
+    }}>
+      {/* Left: Sidebar — stretches to full parent height via align-items stretch */}
+      <Sidebar />
 
-      {/* Main content area */}
-      <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* Top Header Bar */}
+      {/* Center+Right column — fills remaining width, stacks header + body */}
+      <div style={{
+        flex: 1,
+        display: "flex",
+        flexDirection: "column",
+        minWidth: 0,
+        minHeight: 0,
+        height: "100%",   /* explicit so children can resolve height:100% */
+        overflow: "hidden",
+      }}>
+        {/* Header — fixed height, never shrinks */}
         <Header
           currentAgent={currentAgent}
           isProcessing={isProcessing}
-          onNewConversation={handleNewConversation}
+          onNew={() => startNewConversation()}
         />
 
-        {/* Chat + Agent Panel row */}
-        <div className="flex flex-1 min-h-0">
-          {/* Chat Window (center) */}
-          <div className="flex-1 min-w-0">
-            <ChatWindow
-              messages={messages}
-              isProcessing={isProcessing}
-              currentAgent={currentAgent}
-              pendingApproval={pendingApproval}
-              onSend={sendMessage}
-              onStop={stopGeneration}
-              onApproval={handleApproval}
-            />
-          </div>
-
-          {/* Right Panel: Agent Execution Trace */}
+        {/* Body row — takes all remaining height below the header */}
+        <div style={{
+          flex: 1,
+          display: "flex",
+          minHeight: 0,   /* critical: lets flex children shrink below content height */
+          overflow: "hidden",
+        }}>
+          <ChatWindow
+            messages={messages}
+            isProcessing={isProcessing}
+            currentAgent={currentAgent}
+            pendingApproval={pendingApproval}
+            onSend={sendMessage}
+            onStop={stopGeneration}
+            onApproval={handleApproval}
+          />
           <AgentPanel
             steps={agentSteps}
             currentAgent={currentAgent}
             isProcessing={isProcessing}
           />
         </div>
-      </main>
+      </div>
     </div>
   );
 }

@@ -1,207 +1,136 @@
-// src/components/chat/ChatMessage.tsx
 "use client";
-
 import React, { useState } from "react";
 import ReactMarkdown from "react-markdown";
-import { User, Bot, ChevronDown, ChevronRight, Sparkles } from "lucide-react";
-import { cn, AGENT_COLORS, AGENT_ICONS, formatTimestamp } from "@/lib/utils";
-import { AgentStatusBadge } from "@/components/agents/AgentStatusBadge";
-import type { ChatMessage as ChatMessageType } from "@/types";
+import { AGENTS, formatTimestamp, truncate } from "@/lib/utils";
+import type { ChatMessage as Msg } from "@/types";
 
-interface ChatMessageProps {
-  message: ChatMessageType;
+export function ChatMessageComponent({ message }: { message: Msg }) {
+  return message.role === "user" ? <UserMsg msg={message} /> : <AssistantMsg msg={message} />;
 }
 
-function UserMessage({ message }: { message: ChatMessageType }) {
+function UserMsg({ msg }: { msg: Msg }) {
   return (
-    <div className="flex justify-end gap-3 group">
-      <div className="max-w-[75%] flex flex-col items-end gap-1">
-        <div className={cn(
-          "px-4 py-3 rounded-2xl rounded-tr-sm",
-          "bg-indigo-600/20 border border-indigo-500/20",
-          "text-slate-200 text-sm leading-relaxed"
-        )}>
-          {message.content}
+    <div className="animate-fade-up" style={{ display: "flex", justifyContent: "flex-end", gap: 10, padding: "2px 0" }}>
+      <div style={{ maxWidth: "72%", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+        <div style={{
+          padding: "10px 14px", borderRadius: "16px 16px 4px 16px",
+          background: "var(--accent)", color: "#fff",
+          fontSize: 14, lineHeight: 1.65, fontWeight: 400,
+          boxShadow: "var(--shadow-md)",
+        }}>
+          {msg.content}
         </div>
-        <span className="text-[10px] text-slate-600 opacity-0 group-hover:opacity-100 transition-opacity">
-          {formatTimestamp(message.timestamp)}
-        </span>
+        <span style={{ fontSize: 10, color: "var(--text-tertiary)" }}>{formatTimestamp(msg.timestamp)}</span>
       </div>
-      <div className="w-8 h-8 rounded-xl bg-indigo-500/20 border border-indigo-500/20 flex items-center justify-center flex-shrink-0">
-        <User className="w-4 h-4 text-indigo-400" />
-      </div>
+      <div style={{
+        width: 32, height: 32, borderRadius: 10, flexShrink: 0,
+        background: "var(--accent)", display: "flex", alignItems: "center", justifyContent: "center",
+        color: "#fff", fontSize: 13, fontWeight: 600,
+      }}>U</div>
     </div>
   );
 }
 
-function AgentStepsSummary({ steps }: { steps: ChatMessageType["agentSteps"] }) {
-  const [expanded, setExpanded] = useState(false);
-  if (!steps || steps.length === 0) return null;
-
-  // Get unique agents used
-  const agentsUsed = [...new Set(steps.map(s => s.agentType))];
-  const toolsUsed = steps.filter(s => s.stepType === "tool_call").map(s => s.toolName).filter(Boolean);
+function AssistantMsg({ msg }: { msg: Msg }) {
+  const [showSteps, setShowSteps] = useState(false);
+  const hasSteps = (msg.agentSteps?.length ?? 0) > 0;
+  const primaryAgent = msg.agentSteps?.find((s) => s.stepType === "response")?.agentType ?? "supervisor";
+  const meta = AGENTS[primaryAgent];
 
   return (
-    <div className="mt-2">
-      <button
-        onClick={() => setExpanded(!expanded)}
-        className={cn(
-          "flex items-center gap-2 text-[11px] text-slate-500 hover:text-slate-400",
-          "py-1 px-2 rounded-lg hover:bg-white/5 transition-all duration-150",
-          "w-full text-left"
-        )}
-      >
-        {expanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-        <Sparkles className="w-3 h-3 text-indigo-500" />
-        <span className="font-mono">{steps.length} steps</span>
-        <span className="text-slate-600">·</span>
-        <div className="flex gap-1">
-          {agentsUsed.map(type => (
-            <span key={type} className="text-xs">{AGENT_ICONS[type]}</span>
-          ))}
-        </div>
-        {toolsUsed.length > 0 && (
-          <>
-            <span className="text-slate-600">·</span>
-            <span className="font-mono">{toolsUsed.length} tool{toolsUsed.length !== 1 ? "s" : ""}</span>
-          </>
-        )}
-      </button>
-
-      {expanded && (
-        <div className="mt-2 pl-2 border-l-2 border-slate-700/50 space-y-1.5">
-          {steps.map((step, i) => {
-            const colors = AGENT_COLORS[step.agentType];
-            return (
-              <div key={step.id} className="flex items-start gap-2 text-xs">
-                <span className="text-slate-600 font-mono w-5 text-right flex-shrink-0">
-                  {i + 1}.
-                </span>
-                <span className={cn(
-                  "flex-shrink-0 text-[10px] px-1.5 py-0.5 rounded font-mono",
-                  colors.badge
-                )}>
-                  {AGENT_ICONS[step.agentType]} {step.agentType}
-                </span>
-                <span className="text-slate-400 leading-tight">
-                  {step.toolName ? (
-                    <>
-                      <code className="text-slate-300 font-mono text-[11px]">{step.toolName}</code>
-                      <span className="text-slate-600"> — {step.stepType.replace("_", " ")}</span>
-                    </>
-                  ) : (
-                    <span className="line-clamp-1">{step.content}</span>
-                  )}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function AssistantMessage({ message }: { message: ChatMessageType }) {
-  const isStreaming = message.isStreaming;
-  const hasSteps = message.agentSteps && message.agentSteps.length > 0;
-
-  // Find the primary agent used
-  const primaryAgent = message.agentSteps?.find(
-    s => s.stepType === "response" || s.stepType === "complete"
-  )?.agentType;
-
-  return (
-    <div className="flex gap-3 group">
-      <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500/20 to-violet-500/20 border border-indigo-500/20 flex items-center justify-center flex-shrink-0 relative">
-        <Bot className="w-4 h-4 text-indigo-400" />
-        {isStreaming && (
-          <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-indigo-500 rounded-full animate-pulse" />
+    <div className="animate-fade-up" style={{ display: "flex", gap: 10, padding: "2px 0" }}>
+      {/* Avatar */}
+      <div style={{
+        width: 32, height: 32, borderRadius: 10, flexShrink: 0,
+        background: meta.bg, border: `1.5px solid ${meta.border}`,
+        display: "flex", alignItems: "center", justifyContent: "center",
+        color: meta.color, fontSize: 14, fontWeight: 700, position: "relative",
+      }}>
+        {meta.icon}
+        {msg.isStreaming && (
+          <span style={{
+            position: "absolute", bottom: -2, right: -2, width: 8, height: 8,
+            borderRadius: "50%", background: "var(--accent)",
+            border: "1.5px solid var(--bg-base)",
+            animation: "pulse-dot 1s ease-in-out infinite",
+          }} />
         )}
       </div>
 
-      <div className="flex-1 max-w-[85%] space-y-1">
-        {/* Agent badge */}
-        {primaryAgent && !isStreaming && (
-          <AgentStatusBadge agentType={primaryAgent} />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        {/* Agent label */}
+        {!msg.isStreaming && hasSteps && (
+          <div style={{ fontSize: 11, fontFamily: "var(--font-mono)", color: meta.pillText,
+            marginBottom: 4, display: "flex", alignItems: "center", gap: 4 }}>
+            {meta.icon} {meta.label}
+          </div>
         )}
 
-        {/* Message content */}
-        <div className={cn(
-          "px-4 py-3 rounded-2xl rounded-tl-sm",
-          "bg-slate-800/60 border border-slate-700/50",
-          isStreaming && "streaming-cursor"
-        )}>
-          {message.content ? (
-            <div className="message-content text-sm text-slate-200 leading-relaxed">
-              <ReactMarkdown
-                components={{
-                  // Custom code block
-                  code({ node, inline, className, children, ...props }: {
-                    node?: unknown;
-                    inline?: boolean;
-                    className?: string;
-                    children?: React.ReactNode;
-                  }) {
-                    return inline ? (
-                      <code className="bg-slate-900 text-indigo-300 px-1 py-0.5 rounded text-[0.85em] font-mono" {...props}>
-                        {children}
-                      </code>
-                    ) : (
-                      <pre className="bg-slate-900/80 border border-slate-700 rounded-lg p-3 overflow-x-auto my-2">
-                        <code className="text-slate-300 text-[0.8em] font-mono" {...props}>{children}</code>
-                      </pre>
-                    );
-                  },
-                  // Custom link
-                  a({ href, children }) {
-                    return (
-                      <a
-                        href={href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-indigo-400 hover:text-indigo-300 underline underline-offset-2"
-                      >
-                        {children}
-                      </a>
-                    );
-                  },
-                }}
-              >
-                {message.content}
+        {/* Bubble */}
+        <div style={{
+          padding: "11px 14px", borderRadius: "4px 16px 16px 16px",
+          background: "var(--bg-elevated)", border: "1px solid var(--border)",
+          boxShadow: "var(--shadow-sm)", maxWidth: "85%",
+        }}>
+          {msg.content ? (
+            <div className={`prose-msg ${msg.isStreaming ? "streaming-cursor" : ""}`} style={{ fontSize: 14, color: "var(--text-primary)" }}>
+              <ReactMarkdown components={{
+                code({ inline, children, ...props }: { inline?: boolean; children?: React.ReactNode }) {
+                  return inline
+                    ? <code {...props}>{children}</code>
+                    : <pre><code {...props}>{children}</code></pre>;
+                },
+                a({ href, children }) {
+                  return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
+                },
+              }}>
+                {msg.content}
               </ReactMarkdown>
             </div>
-          ) : isStreaming ? (
-            <div className="flex gap-1 py-1">
-              {[0, 1, 2].map(i => (
-                <span
-                  key={i}
-                  className="w-1.5 h-1.5 rounded-full bg-slate-600 animate-bounce"
-                  style={{ animationDelay: `${i * 0.15}s` }}
-                />
-              ))}
+          ) : msg.isStreaming ? (
+            <div style={{ display: "flex", gap: 5, alignItems: "center", height: 20 }}>
+              <span className="thinking-dot" /><span className="thinking-dot" /><span className="thinking-dot" />
             </div>
           ) : null}
         </div>
 
-        {/* Agent steps summary (collapsed by default) */}
-        {!isStreaming && hasSteps && (
-          <AgentStepsSummary steps={message.agentSteps} />
+        {/* Steps toggle */}
+        {!msg.isStreaming && hasSteps && (
+          <button onClick={() => setShowSteps(!showSteps)} style={{
+            marginTop: 6, display: "flex", alignItems: "center", gap: 5,
+            background: "none", border: "none", cursor: "pointer", padding: "3px 0",
+            color: "var(--text-tertiary)", fontSize: 11, fontFamily: "var(--font-mono)",
+          }}>
+            <span>{showSteps ? "▾" : "▸"}</span>
+            <span>{msg.agentSteps!.length} steps</span>
+            <span>·</span>
+            <span>{[...new Set(msg.agentSteps!.map((s) => s.agentType))].map((t) => AGENTS[t].icon).join(" ")}</span>
+            <span>·</span>
+            <span>{msg.agentSteps!.filter((s) => s.stepType === "tool_call").length} tools</span>
+          </button>
         )}
 
-        {/* Timestamp */}
-        <span className="text-[10px] text-slate-600 opacity-0 group-hover:opacity-100 transition-opacity pl-1">
-          {formatTimestamp(message.timestamp)}
-        </span>
+        {showSteps && hasSteps && (
+          <div className="animate-fade-in" style={{ marginTop: 4, paddingLeft: 2, borderLeft: "2px solid var(--border)", marginLeft: 2 }}>
+            {msg.agentSteps!.map((step, i) => {
+              const m = AGENTS[step.agentType];
+              return (
+                <div key={step.id} style={{ display: "flex", gap: 6, padding: "3px 0 3px 8px", fontSize: 11 }}>
+                  <span style={{ color: "var(--text-tertiary)", minWidth: 16 }}>{i + 1}.</span>
+                  <span style={{ fontFamily: "var(--font-mono)", color: m.color, fontSize: 10 }}>{m.icon}</span>
+                  <span style={{ color: "var(--text-secondary)" }}>
+                    {step.toolName ? <><code style={{ fontFamily: "var(--font-mono)", fontSize: 10 }}>{step.toolName}</code> — {step.stepType.replace("_", " ")}</> : truncate(step.content, 60)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div style={{ fontSize: 10, color: "var(--text-tertiary)", marginTop: 4 }}>
+          {formatTimestamp(msg.timestamp)}
+        </div>
       </div>
     </div>
   );
-}
-
-export function ChatMessageComponent({ message }: ChatMessageProps) {
-  if (message.role === "user") {
-    return <UserMessage message={message} />;
-  }
-  return <AssistantMessage message={message} />;
 }

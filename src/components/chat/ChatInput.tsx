@@ -1,169 +1,160 @@
-// src/components/chat/ChatInput.tsx
 "use client";
-
 import React, { useRef, useEffect, useState, useCallback } from "react";
-import { Send, Square, Paperclip, Mic } from "lucide-react";
-import { cn } from "@/lib/utils";
 
-interface ChatInputProps {
-  onSend: (message: string) => void;
+interface Props {
+  onSend: (m: string) => void;
   onStop: () => void;
   isProcessing: boolean;
-  disabled?: boolean;
+  isAwaitingApproval?: boolean;
 }
 
 const SUGGESTIONS = [
-  "Search for the latest AI breakthroughs in 2025",
-  "Draft a professional email to reschedule a meeting",
-  "Calculate compound interest: $10,000 at 7% for 10 years",
-  "Schedule a team sync meeting for next Monday at 2pm",
-  "What are the key differences between LangChain and LangGraph?",
-  "Convert 150 USD to EUR and GBP",
+  "What are the latest AI breakthroughs in 2025?",
+  "Draft a professional email postponing a deadline",
+  "Calculate compound interest: $10k at 7% for 20 years",
+  "Schedule a 1-hour team sync for next Monday at 2pm",
 ];
 
-export function ChatInput({ onSend, onStop, isProcessing, disabled }: ChatInputProps) {
-  const [value, setValue] = useState("");
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+export function ChatInput({ onSend, onStop, isProcessing, isAwaitingApproval = false }: Props) {
+  const [val, setVal] = useState("");
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const [focused, setFocused] = useState(false);
 
-  // Auto-resize textarea
+  // Locked when processing OR when waiting for an approval decision
+  const isLocked = isProcessing || isAwaitingApproval;
+
   useEffect(() => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-    textarea.style.height = "auto";
-    textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`;
-  }, [value]);
+    if (!ref.current) return;
+    ref.current.style.height = "auto";
+    ref.current.style.height = `${Math.min(ref.current.scrollHeight, 160)}px`;
+  }, [val]);
 
-  const handleSend = useCallback(() => {
-    const trimmed = value.trim();
-    if (!trimmed || isProcessing) return;
-    onSend(trimmed);
-    setValue("");
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "auto";
-    }
-  }, [value, isProcessing, onSend]);
+  const send = useCallback(() => {
+    const t = val.trim();
+    if (!t || isLocked) return;
+    onSend(t);
+    setVal("");
+    if (ref.current) ref.current.style.height = "auto";
+  }, [val, isLocked, onSend]);
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
   };
 
-  const handleSuggestion = (suggestion: string) => {
-    setValue(suggestion);
-    textareaRef.current?.focus();
-  };
+  // Placeholder text changes based on state
+  const placeholder = isAwaitingApproval
+    ? "Approve or reject the action above before continuing…"
+    : isProcessing
+    ? "Agents working…"
+    : "Ask anything — search, write, calculate, schedule…";
 
   return (
-    <div className="space-y-3">
-      {/* Suggestion chips - show when idle and empty */}
-      {!isProcessing && !value && (
-        <div className="flex flex-wrap gap-2 px-1">
-          {SUGGESTIONS.slice(0, 3).map((suggestion, i) => (
-            <button
-              key={i}
-              onClick={() => handleSuggestion(suggestion)}
-              className={cn(
-                "text-[11px] text-slate-500 hover:text-slate-300",
-                "px-2.5 py-1.5 rounded-lg",
-                "bg-slate-800/40 hover:bg-slate-700/50",
-                "border border-slate-700/40 hover:border-slate-600/60",
-                "transition-all duration-150 text-left",
-                "max-w-[calc(50%-4px)] truncate"
-              )}
-            >
-              {suggestion}
-            </button>
+    <div style={{ padding: "0 16px 16px" }}>
+      {/* Suggestion chips — only when idle and empty */}
+      {!isLocked && !val && (
+        <div className="animate-fade-in" style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+          {SUGGESTIONS.slice(0, 3).map((s) => (
+            <button key={s} onClick={() => { setVal(s); ref.current?.focus(); }} style={{
+              fontSize: 11, padding: "5px 10px", borderRadius: 99,
+              background: "var(--bg-subtle)", border: "1px solid var(--border)",
+              color: "var(--text-secondary)", cursor: "pointer",
+              maxWidth: 240, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+              fontFamily: "var(--font-body)", transition: "all 0.12s",
+            }}
+              onMouseEnter={(e) => { e.currentTarget.style.borderColor = "var(--accent)"; e.currentTarget.style.color = "var(--accent)"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border)"; e.currentTarget.style.color = "var(--text-secondary)"; }}
+            >{s}</button>
           ))}
         </div>
       )}
 
-      {/* Input area */}
-      <div className={cn(
-        "relative flex items-end gap-2 rounded-2xl",
-        "bg-slate-800/60 border",
-        "transition-all duration-200",
-        isProcessing
-          ? "border-indigo-500/30 shadow-[0_0_20px_hsl(244_70%_66%/0.1)]"
-          : "border-slate-700/60 hover:border-slate-600/80 focus-within:border-indigo-500/40 focus-within:shadow-[0_0_20px_hsl(244_70%_66%/0.08)]"
-      )}>
-        {/* Left actions */}
-        <div className="flex items-center gap-1 pl-3 pb-3 pt-3 flex-shrink-0">
-          <button
-            type="button"
-            className="p-1.5 rounded-lg text-slate-600 hover:text-slate-400 hover:bg-white/5 transition-colors"
-            title="Attach file"
-          >
-            <Paperclip className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Textarea */}
+      {/* Input box */}
+      <div style={{
+        borderRadius: 14,
+        border: `1.5px solid ${isAwaitingApproval
+          ? "rgba(245,158,11,0.4)"
+          : focused ? "var(--accent)" : "var(--border)"}`,
+        background: isAwaitingApproval ? "rgba(245,158,11,0.03)" : "var(--bg-elevated)",
+        boxShadow: isAwaitingApproval
+          ? "0 0 0 3px rgba(245,158,11,0.08)"
+          : focused ? "0 0 0 3px var(--accent-light)" : "var(--shadow-sm)",
+        display: "flex", alignItems: "flex-end",
+        transition: "border-color 0.15s, box-shadow 0.15s",
+        overflow: "hidden",
+        opacity: isAwaitingApproval ? 0.7 : 1,
+      }}>
         <textarea
-          ref={textareaRef}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={handleKeyDown}
-          disabled={disabled}
-          placeholder={isProcessing ? "Agents are working..." : "Ask anything — research, write, calculate, schedule..."}
+          ref={ref}
+          value={val}
+          onChange={(e) => setVal(e.target.value)}
+          onKeyDown={onKey}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          disabled={isLocked}
+          placeholder={placeholder}
           rows={1}
-          className={cn(
-            "flex-1 bg-transparent outline-none resize-none",
-            "text-sm text-slate-200 placeholder:text-slate-600",
-            "py-3 pr-2 leading-relaxed",
-            "min-h-[44px] max-h-[160px]",
-            "disabled:opacity-50 disabled:cursor-not-allowed",
-            "font-sans"
-          )}
+          style={{
+            flex: 1, background: "none", border: "none", outline: "none",
+            resize: "none", padding: "13px 14px", fontSize: 14,
+            fontFamily: "var(--font-body)", color: "var(--text-primary)",
+            lineHeight: 1.6, minHeight: 48, maxHeight: 160,
+            cursor: isLocked ? "not-allowed" : "text",
+          }}
         />
-
-        {/* Right actions */}
-        <div className="flex items-center gap-1 pr-2 pb-2 pt-2 flex-shrink-0">
-          {isProcessing ? (
-            <button
-              onClick={onStop}
-              className={cn(
-                "flex items-center justify-center w-8 h-8 rounded-xl",
-                "bg-red-500/20 border border-red-500/30 text-red-400",
-                "hover:bg-red-500/30 transition-all duration-150",
-                "active:scale-95"
-              )}
-              title="Stop generation"
+        <div style={{ padding: "10px 10px 10px 0", display: "flex", alignItems: "flex-end" }}>
+          {isProcessing && !isAwaitingApproval ? (
+            <button onClick={onStop} style={{
+              width: 34, height: 34, borderRadius: 9,
+              border: "1.5px solid rgba(239,68,68,0.3)",
+              background: "rgba(239,68,68,0.08)", cursor: "pointer",
+              display: "flex", alignItems: "center", justifyContent: "center",
+              color: "#DC2626", transition: "all 0.12s",
+            }}
+              onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(239,68,68,0.15)")}
+              onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(239,68,68,0.08)")}
             >
-              <Square className="w-3.5 h-3.5 fill-current" />
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="4" y="4" width="16" height="16" rx="2"/>
+              </svg>
             </button>
           ) : (
-            <button
-              onClick={handleSend}
-              disabled={!value.trim() || disabled}
-              className={cn(
-                "flex items-center justify-center w-8 h-8 rounded-xl",
-                "transition-all duration-150 active:scale-95",
-                value.trim() && !disabled
-                  ? "bg-indigo-600 border border-indigo-500 text-white shadow-[0_0_12px_hsl(244_70%_66%/0.3)] hover:bg-indigo-500"
-                  : "bg-slate-700/50 border border-slate-700 text-slate-600 cursor-not-allowed"
-              )}
-              title="Send message (Enter)"
+            <button onClick={send} disabled={!val.trim() || isLocked} style={{
+              width: 34, height: 34, borderRadius: 9,
+              background: val.trim() && !isLocked ? "var(--accent)" : "var(--bg-muted)",
+              border: "none",
+              cursor: val.trim() && !isLocked ? "pointer" : "not-allowed",
+              display: "flex", alignItems: "center", justifyContent: "center",
+              color: val.trim() && !isLocked ? "#fff" : "var(--text-tertiary)",
+              transition: "all 0.15s",
+              boxShadow: val.trim() && !isLocked ? "var(--shadow-md)" : "none",
+            }}
+              onMouseEnter={(e) => { if (val.trim() && !isLocked) e.currentTarget.style.background = "var(--accent-dark)"; }}
+              onMouseLeave={(e) => { if (val.trim() && !isLocked) e.currentTarget.style.background = "var(--accent)"; }}
             >
-              <Send className="w-3.5 h-3.5" />
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="22" y1="2" x2="11" y2="13"/>
+                <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+              </svg>
             </button>
           )}
         </div>
       </div>
 
-      {/* Footer hint */}
-      <div className="flex items-center justify-between px-1">
-        <p className="text-[10px] text-slate-700">
-          Press <kbd className="font-mono bg-slate-800 px-1 py-0.5 rounded text-slate-600">Enter</kbd> to send,{" "}
-          <kbd className="font-mono bg-slate-800 px-1 py-0.5 rounded text-slate-600">Shift+Enter</kbd> for new line
-        </p>
-        <p className="text-[10px] text-slate-700">
-          Powered by{" "}
-          <span className="text-indigo-600 font-mono">LangGraph</span>
-          {" · "}
-          <span className="text-emerald-600 font-mono">Groq</span>
-        </p>
+      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6, padding: "0 2px" }}>
+        {isAwaitingApproval ? (
+          <span style={{ fontSize: 10, color: "#B45309", fontWeight: 500 }}>
+            ⚠ Approve or reject the action above to continue
+          </span>
+        ) : (
+          <span style={{ fontSize: 10, color: "var(--text-tertiary)" }}>
+            <kbd style={{ padding: "1px 4px", borderRadius: 4, background: "var(--bg-subtle)", border: "1px solid var(--border)", fontSize: 9 }}>↵</kbd> send &nbsp;
+            <kbd style={{ padding: "1px 4px", borderRadius: 4, background: "var(--bg-subtle)", border: "1px solid var(--border)", fontSize: 9 }}>⇧↵</kbd> newline
+          </span>
+        )}
+        <span style={{ fontSize: 10, color: "var(--text-tertiary)", fontFamily: "var(--font-mono)" }}>
+          LangGraph · Groq LPU
+        </span>
       </div>
     </div>
   );
