@@ -1,0 +1,92 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Conversation {
+  id        String    @id @default(cuid())
+  title     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  messages  Message[]
+
+  @@map("conversations")
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           MessageRole
+  content        String
+  agentSteps     Json?        // Stores the agent execution trace
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+
+  @@map("messages")
+}
+
+model AgentExecution {
+  id             String          @id @default(cuid())
+  messageId      String?
+  sessionId      String
+  agentType      AgentType
+  status         ExecutionStatus @default(RUNNING)
+  input          String
+  output         String?
+  toolsUsed      Json?
+  tokensUsed     Int?
+  durationMs     Int?
+  error          String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@map("agent_executions")
+}
+
+model ApprovalRequest {
+  id          String         @id @default(cuid())
+  sessionId   String
+  agentType   AgentType
+  action      String
+  description String
+  payload     Json?
+  status      ApprovalStatus @default(PENDING)
+  resolvedAt  DateTime?
+  createdAt   DateTime       @default(now())
+
+  @@map("approval_requests")
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+enum AgentType {
+  SUPERVISOR
+  RESEARCHER
+  WRITER
+  CALCULATOR
+  SCHEDULER
+}
+
+enum ExecutionStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+  WAITING_APPROVAL
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
